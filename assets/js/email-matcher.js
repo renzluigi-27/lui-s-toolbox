@@ -94,44 +94,55 @@ window.EmailMatcherStandalone = (function () {
     return [parts[0] || '', parts[1] || ''];
   }
 
-  // ── Build email sheet lookup records (unchanged matching logic) ──
+  // Splits one email cell on any separator (space, comma, semicolon, colon, new line)
+  function extractEmails(value) {
+    return String(value || '').split(/[,:;\s]+/).map(p => p.trim()).filter(Boolean);
+  }
+
+  // ── Build email sheet lookup records ─────────────────────────
+  // Email Sheet = Sheet1 of the uploaded file. Columns:
+  // A (0) client name · E (4) email · F (5) phone · G (6) nationality · H (7) EID/passport
+  // One row per product, so rows with the same name are merged into one record:
+  // phone / nationality / ID come from the first row; emails from all rows (no duplicates).
 
   function buildEmailRecords() {
     const rows = emailData.slice(1);
 
-    let lastEmail = '';
-    let lastClientName = '';
-    rows.forEach(row => {
-      const e = row[15] != null ? String(row[15]).trim() : '';
-      const clientName = String(row[0] || '').trim();
-      if (clientName !== lastClientName) { lastEmail = ''; lastClientName = clientName; }
-      if (e) lastEmail = e;
-      else if (lastEmail) row[15] = lastEmail;
-    });
-
     const grouped = new Map();
+    const records = [];
+
     rows.forEach(row => {
       const rawName    = String(row[0] || '').trim();
       const parenMatch = rawName.match(/\(([^)]+)\)/);
       const mainName   = rawName.replace(/\([^)]*\)/g, ' ').trim();
       const normName   = normalizeName(mainName || rawName, true);
       const normParen  = parenMatch ? normalizeName(parenMatch[1], true) : '';
-      const emailRaw   = String(row[15] || '').trim();
 
-      const record = {
-        emailSheetClientName: rawName, normName, normParen,
-        emailSheetClientNameNoPrefix: stripTitlePrefix(rawName),
-        clientEmailRaw: emailRaw,
-        nationality: row[17] != null ? String(row[17]).trim() : '',
-        eidPassportNo: row[18] != null ? String(row[18]).trim() : '',
-        phoneRaw: row[16] != null ? String(row[16]).trim() : '',
-      };
+      const keys = [normName, normParen].filter(Boolean);
+      if (!keys.length) return;
 
-      if (normName) grouped.set(normName, record);
-      if (normParen) grouped.set(normParen, record);
+      let record = keys.map(k => grouped.get(k)).find(Boolean);
+      if (!record) {
+        record = {
+          emailSheetClientName: rawName, normName, normParen,
+          emailSheetClientNameNoPrefix: stripTitlePrefix(rawName),
+          emails: [],
+          clientEmailRaw: '',
+          nationality: row[6] != null ? String(row[6]).trim() : '',
+          eidPassportNo: row[7] != null ? String(row[7]).trim() : '',
+          phoneRaw: row[5] != null ? String(row[5]).trim() : '',
+        };
+        records.push(record);
+      }
+      keys.forEach(k => { if (!grouped.has(k)) grouped.set(k, record); });
+
+      extractEmails(row[4]).forEach(e => {
+        if (!record.emails.some(x => x.toLowerCase() === e.toLowerCase())) record.emails.push(e);
+      });
+      record.clientEmailRaw = record.emails.join(' ');
     });
 
-    return Array.from(grouped.values());
+    return records;
   }
 
   function lookupMatch(rawClientName) {
@@ -144,7 +155,7 @@ window.EmailMatcherStandalone = (function () {
   }
 
   // ── Payment Info Sheet handling (agent name → agent email) ────
-  // Client name = col 1 (B), Agent Closing = col 42 (AQ). Agent column
+  // OPTIONAL. Client name = col 1 (B), Agent Closing = col 42 (AQ). Agent column
   // uses fill-down since merged cells leave it blank on repeat rows.
 
   function handlePaymentInfoFile(buf, filename) {
@@ -226,7 +237,7 @@ window.EmailMatcherStandalone = (function () {
   }
 
   // Try the Payment Info Sheet bridge name(s) against the Email Sheet when a
-  // direct File 1 -> Email Sheet match fails.
+  // direct File 1 -> Email Sheet match fails. (Does nothing if no Payment Info Sheet.)
   function lookupViaBridge(rawClientName) {
     const parenMatch = rawClientName.match(/\(([^)]+)\)/);
     const normParen  = parenMatch ? normalizeName(parenMatch[1], true) : '';
@@ -361,7 +372,7 @@ window.EmailMatcherStandalone = (function () {
 
   function handleEmailFile(buf, filename) {
     const wb = XLSX.read(buf, { type: 'array', cellDates: true });
-    const ws = wb.Sheets[wb.SheetNames[0]];
+    const ws = wb.Sheets[wb.SheetNames[0]]; // Sheet1 only
     emailData = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: false });
     q('#em-file2-loaded').classList.add('show');
     q('#em-file2-loaded-name').textContent = filename;
@@ -369,19 +380,20 @@ window.EmailMatcherStandalone = (function () {
   }
 
   // ── Ready check ──────────────────────────────────────────────
+  // Payment Info Sheet is optional.
 
   function checkReady() {
     const btn  = q('#em-generate-btn');
     const hint = q('#em-generate-hint');
-    const ready = file1Sheets.length > 0 && emailData.length > 0 && paymentInfoLoaded;
+    const ready = file1Sheets.length > 0 && emailData.length > 0;
     btn.disabled = !ready;
     hint.textContent = ready
-      ? 'Ready to generate'
+      ? (paymentInfoLoaded
+          ? 'Ready to generate'
+          : 'Ready to generate (no Payment Info Sheet: Agent Email and Client Type will be blank)')
       : file1Sheets.length === 0
         ? 'Upload File 1 (with CLIENT NAME column) to continue'
-        : emailData.length === 0
-          ? 'Upload email sheet to continue'
-          : 'Upload Payment Info Sheet to continue';
+        : 'Upload email sheet to continue';
   }
 
   // ── Generate ─────────────────────────────────────────────────
@@ -412,7 +424,7 @@ window.EmailMatcherStandalone = (function () {
         const notes = [];
         if (rawClientName && !match.isMatched) notes.push('Not found in Email Sheet');
         else if (rawClientName && match.isMatched && !match.email1 && !match.email2) notes.push('Matched but no email listed in Email Sheet');
-        if (rawClientName && !agentEmail) notes.push('Not found in Payment Info Sheet');
+        if (paymentInfoLoaded && rawClientName && !agentEmail) notes.push('Not found in Payment Info Sheet');
 
         return {
           clientType,
@@ -576,7 +588,7 @@ window.EmailMatcherStandalone = (function () {
           </div>
         </div>
         <div class="card">
-          <div class="section-label">Payment Info Sheet</div>
+          <div class="section-label">Payment Info Sheet <span class="optional-label">optional</span></div>
           <div class="upload-zone upload-zone-sm" id="em-zone-file3">
             <input type="file" accept=".xlsx,.xls" id="em-input-file3" />
             <div class="upload-zone-text"><strong>Click to upload</strong><span>.xlsx</span></div>
