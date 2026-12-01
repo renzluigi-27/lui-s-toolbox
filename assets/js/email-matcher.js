@@ -101,7 +101,7 @@ window.EmailMatcherStandalone = (function () {
 
   // ── Build email sheet lookup records ─────────────────────────
   // Email Sheet = Sheet1 of the uploaded file. Columns:
-  // A (0) client name · E (4) email · F (5) phone · G (6) nationality · H (7) EID/passport
+  // A (0) client name · D (3) email · E (4) phone · F (5) nationality · G (6) EID/passport
   // One row per product, so rows with the same name are merged into one record:
   // phone / nationality / ID come from the first row; emails from all rows (no duplicates).
 
@@ -128,15 +128,15 @@ window.EmailMatcherStandalone = (function () {
           emailSheetClientNameNoPrefix: stripTitlePrefix(rawName),
           emails: [],
           clientEmailRaw: '',
-          nationality: row[6] != null ? String(row[6]).trim() : '',
-          eidPassportNo: row[7] != null ? String(row[7]).trim() : '',
-          phoneRaw: row[5] != null ? String(row[5]).trim() : '',
+          nationality: row[5] != null ? String(row[5]).trim() : '',
+          eidPassportNo: row[6] != null ? String(row[6]).trim() : '',
+          phoneRaw: row[4] != null ? String(row[4]).trim() : '',
         };
         records.push(record);
       }
       keys.forEach(k => { if (!grouped.has(k)) grouped.set(k, record); });
 
-      extractEmails(row[4]).forEach(e => {
+      extractEmails(row[3]).forEach(e => {
         if (!record.emails.some(x => x.toLowerCase() === e.toLowerCase())) record.emails.push(e);
       });
       record.clientEmailRaw = record.emails.join(' ');
