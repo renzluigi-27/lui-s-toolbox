@@ -301,7 +301,7 @@ window.PayoutSchedule = (function () {
         map.set(key, { key, clientName: r.clientName, contractNo: noNumber ? '' : r.contractNo, containers: [], row: r });
       }
       const g = map.get(key);
-      if (r.container && !r.pinFilledDown && !g.containers.includes(r.container)) g.containers.push(r.container);
+      if (r.container && (!r.pinFilledDown || r.isSharedContainer) && !g.containers.includes(r.container)) g.containers.push(r.container);
     });
     return Array.from(map.values()).sort((a, b) => a.clientName.localeCompare(b.clientName));
   }
