@@ -432,40 +432,45 @@ function splitEmails(value) {
 }
 
 function buildEmailRecords() {
+  // Email Sheet = Sheet1. Columns: A (0) name · D (3) email · E (4) mobile · F (5) nationality · G (6) EID.
+  // Rows with the same name are merged: mobile / nationality / EID from the first row,
+  // emails from all rows (any separator, no duplicates).
   const rows = emailData.slice(1);
 
-  let lastEmail = '';
-  let lastClientName = '';
-  rows.forEach(row => {
-    const e = row[15] != null ? String(row[15]).trim() : '';
-    const clientName = String(row[0] || '').trim();
-    if (clientName !== lastClientName) { lastEmail = ''; lastClientName = clientName; }
-    if (e) lastEmail = e;
-    else if (lastEmail) row[15] = lastEmail;
-  });
-
   const grouped = new Map();
+  const records = [];
+
   rows.forEach(row => {
     const rawName    = String(row[0] || '').trim();
     const parenMatch = rawName.match(/\(([^)]+)\)/);
     const mainName   = rawName.replace(/\([^)]*\)/g, ' ').trim();
     const normName   = normalizeName(mainName || rawName, true);
     const normParen  = parenMatch ? normalizeName(parenMatch[1], true) : '';
-    const emailRaw   = String(row[15] || '').trim();
 
-    const record = {
-      emailSheetClientName: rawName, normName, normParen,
-      clientEmailRaw: emailRaw,
-      mobile: String(row[16] || '').split(/[,;]+/)[0].replace(/\s+/g,'').trim(),
-      nationality: row[17] != null ? String(row[17]).trim() : '',
-      eid: row[18] != null ? String(row[18]).trim() : '',
-    };
+    const keys = [normName, normParen].filter(Boolean);
+    if (!keys.length) return;
 
-    if (!grouped.has(normName)) grouped.set(normName, record);
-    if (normParen && !grouped.has(normParen)) grouped.set(normParen, record);
+    let record = keys.map(k => grouped.get(k)).find(Boolean);
+    if (!record) {
+      record = {
+        emailSheetClientName: rawName, normName, normParen,
+        emails: [],
+        clientEmailRaw: '',
+        mobile: String(row[4] || '').split(/[,;]+/)[0].replace(/\s+/g,'').trim(),
+        nationality: row[5] != null ? String(row[5]).trim() : '',
+        eid: row[6] != null ? String(row[6]).trim() : '',
+      };
+      records.push(record);
+    }
+    keys.forEach(k => { if (!grouped.has(k)) grouped.set(k, record); });
+
+    String(row[3] || '').split(/[,:;\s]+/).map(p => p.trim()).filter(Boolean).forEach(e => {
+      if (!record.emails.some(x => x.toLowerCase() === e.toLowerCase())) record.emails.push(e);
+    });
+    record.clientEmailRaw = record.emails.join(' ');
   });
 
-  return Array.from(grouped.values());
+  return records;
 }
 
 function lookupEmailRecord(emailRecords, name) {
