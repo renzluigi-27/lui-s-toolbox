@@ -60,7 +60,7 @@ window.PayoutSchedule = (function () {
       </div>
 
       <div class="card" id="ps-clientCard" style="display:none;">
-        <div class="section-label">Select Client <span class="optional-label">search by name or email</span></div>
+        <div class="section-label">Select Client <span class="optional-label">search by name, email, contract or container</span></div>
         <div class="ps-search-wrap">
           <input type="text" id="ps-clientSearch" placeholder="Type client name or email to search..." autocomplete="off" />
         </div>
@@ -354,6 +354,11 @@ window.PayoutSchedule = (function () {
         if ((e1 && e1.toLowerCase().includes(q)) || (e2 && e2.toLowerCase().includes(q))) return true;
       }
     }
+    const contracts = clientsByName.get(name) || [];
+    if (contracts.some(g =>
+      (g.contractNo && g.contractNo.toLowerCase().includes(q)) ||
+      g.containers.some(c => c.toLowerCase().includes(q))
+    )) return true;
     return false;
   }
 
@@ -369,7 +374,7 @@ window.PayoutSchedule = (function () {
         const contracts = clientsByName.get(name);
         const rec = emailRecords.length ? lookupEmailRecord(emailRecords, name) : null;
         const email = rec ? (splitEmails(rec.clientEmailRaw)[0] || '') : '';
-        const contractTag = contracts.length > 1 ? ` <span style="color:#8a8f9c">(${contracts.length} contracts)</span>` : '';
+        const contractTag = ` <span style="color:#8a8f9c">(${contracts.length} contract${contracts.length > 1 ? 's' : ''})</span>`;
         return `<div class="ps-dropdown-item" data-name="${esc(name)}">
           <div>${esc(name)}${contractTag}</div>
           ${email ? `<div style="font-size:11px;color:#8a8f9c;">${esc(email)}</div>` : ''}
