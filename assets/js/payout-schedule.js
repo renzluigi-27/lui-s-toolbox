@@ -389,10 +389,7 @@ window.PayoutSchedule = (function () {
   function onClientNameChosen(name) {
     const contracts = clientsByName.get(name) || [];
     document.getElementById('ps-clientSearch').value = name;
-    if (contracts.length === 1) {
-      hideContractCard();
-      selectClient(contracts[0]);
-    } else if (contracts.length > 1) {
+    if (contracts.length >= 1) {
       showContractCard(name, contracts);
     }
   }
@@ -402,7 +399,7 @@ window.PayoutSchedule = (function () {
     document.getElementById('ps-genCard').style.display = 'none';
     const card = document.getElementById('ps-contractCard');
     const list = document.getElementById('ps-contractList');
-    document.getElementById('ps-contractCount').textContent = `${contracts.length} contracts for ${name}`;
+    document.getElementById('ps-contractCount').textContent = `${contracts.length} contract${contracts.length > 1 ? 's' : ''} for ${name}`;
     list.innerHTML = contracts.map(g => `
       <div class="ps-contract-item" data-key="${esc(g.key)}">
         <div class="ps-contract-ref">${esc(g.contractNo || '(no contract number)')}</div>
