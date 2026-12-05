@@ -296,7 +296,7 @@ window.PayoutSchedule = (function () {
       // different rental for the same name means a genuinely separate
       // contract, so they stay in different groups.
       const rentalKey = Math.round(r.returnAmt || 0);
-      const key = noNumber ? (r.clientName + '|' + rentalKey) : r.contractNo;
+      const key = noNumber ? (r.clientName + '|' + rentalKey) : (r.clientName + '|' + r.contractNo);
       if (!map.has(key)) {
         map.set(key, { key, clientName: r.clientName, contractNo: noNumber ? '' : r.contractNo, containers: [], row: r });
       }
